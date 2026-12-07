@@ -2,6 +2,8 @@ import { useHighlightStore } from '../highlightStore';
 import { useSyncQueueStore } from '../syncQueueStore';
 import { api, isNetworkError } from '@/shared/lib/api';
 
+let mockSyncEnabled = true;
+
 jest.mock('@/shared/lib/api', () => ({
   api: {
     get: jest.fn(),
@@ -10,6 +12,9 @@ jest.mock('@/shared/lib/api', () => ({
     delete: jest.fn(),
   },
   isNetworkError: jest.fn(),
+  get SYNC_ENABLED() {
+    return mockSyncEnabled;
+  },
 }));
 
 const mockedApi = api as jest.Mocked<typeof api>;
@@ -105,6 +110,32 @@ describe('highlightStore', () => {
       ).rejects.toThrow('Highlight not found');
 
       expect(useHighlightStore.getState().highlights).toHaveLength(1);
+    });
+  });
+
+  describe('local mode (sync disabled)', () => {
+    beforeEach(() => {
+      mockSyncEnabled = false;
+    });
+    afterEach(() => {
+      mockSyncEnabled = true;
+    });
+
+    it('keeps highlights from every book, with stable ids, and never calls the API', async () => {
+      const a = await useHighlightStore.getState().createHighlight('book-1', 'one', 'loc1', '#8FD19E');
+      const b = await useHighlightStore.getState().createHighlight('book-2', 'two', 'loc2');
+      await useHighlightStore.getState().fetchHighlights('book-1');
+
+      const { highlights } = useHighlightStore.getState();
+      expect(highlights.map((h) => h.id)).toEqual([a.id, b.id]);
+      expect(highlights[0].color).toBe('#8FD19E');
+
+      await useHighlightStore.getState().deleteHighlight('book-1', a.id);
+      expect(useHighlightStore.getState().highlights.map((h) => h.id)).toEqual([b.id]);
+      expect(mockedApi.get).not.toHaveBeenCalled();
+      expect(mockedApi.post).not.toHaveBeenCalled();
+      expect(mockedApi.delete).not.toHaveBeenCalled();
+      expect(useSyncQueueStore.getState().queue).toHaveLength(0);
     });
   });
 });

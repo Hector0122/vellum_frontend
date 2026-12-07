@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY_SIZE = 'reader_font_size';
 const KEY_FAMILY = 'reader_font_family';
+const KEY_THEME = 'reader_theme';
 
 const FONT_OPTIONS = [
   { key: 'sans-serif', label: 'Sans' },
@@ -17,14 +18,17 @@ const SIZE_STEPS = [0.7, 0.85, 1, 1.2, 1.5, 2, 2.5, 3];
 export function useFontPrefs() {
   const [fontSize, setFontSize] = useState(1);
   const [fontFamily, setFontFamily] = useState('sans-serif');
+  const [theme, setThemeState] = useState('sepia');
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     (async () => {
       const size = await AsyncStorage.getItem(KEY_SIZE);
       const family = await AsyncStorage.getItem(KEY_FAMILY);
+      const savedTheme = await AsyncStorage.getItem(KEY_THEME);
       if (size) setFontSize(parseFloat(size));
       if (family) setFontFamily(family);
+      if (savedTheme) setThemeState(savedTheme);
       setLoaded(true);
     })();
   }, []);
@@ -55,7 +59,14 @@ export function useFontPrefs() {
     await AsyncStorage.setItem(KEY_FAMILY, next);
   }, [fontFamily]);
 
+  const setTheme = useCallback(async (next: string) => {
+    setThemeState(next);
+    await AsyncStorage.setItem(KEY_THEME, next);
+  }, []);
+
   return {
+    theme,
+    setTheme,
     fontSize,
     fontFamily,
     loaded,

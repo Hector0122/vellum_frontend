@@ -4,6 +4,12 @@ import Config from 'react-native-config';
 
 export const API_URL = Config.API_URL;
 
+// The Vellum backend was retired on 2026-10-20, so the app runs as a local,
+// offline reader: stores keep everything on the device and no request leaves
+// it. The sync code stays in place for the future Veya backend; flip this to
+// true (and point API_URL at it) to turn it back on.
+export const SYNC_ENABLED = false;
+
 const KEYCHAIN_SERVICE = 'vellum.auth';
 
 // Limpieza de la migración AsyncStorage → Keychain: borra el token en texto
@@ -27,6 +33,10 @@ export async function removeToken(): Promise<void> {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (!SYNC_ENABLED) {
+    // Deliberately not a "network" error, so callers don't queue it for retry.
+    throw new Error('Sync is disabled in local mode');
+  }
   const token = await getToken();
 
   const headers: Record<string, string> = {

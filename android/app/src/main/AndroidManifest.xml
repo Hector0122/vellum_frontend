@@ -29,6 +29,20 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="vellum" android:host="reader" />
         </intent-filter>
+        <!-- "Open with Vellum" for EPUB files -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:scheme="content" />
+            <data android:scheme="file" />
+            <data android:mimeType="application/epub+zip" />
+        </intent-filter>
+        <!-- "Share to Vellum" for EPUB files (MainActivity rewrites it to VIEW) -->
+        <intent-filter>
+            <action android:name="android.intent.action.SEND" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="application/epub+zip" />
+        </intent-filter>
       </activity>
 
       <receiver

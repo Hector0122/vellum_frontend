@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { api, isNetworkError } from '@/shared/lib/api';
+import { api, isNetworkError, SYNC_ENABLED } from '@/shared/lib/api';
 import { useSyncQueueStore } from '@/stores/syncQueueStore';
+import { useLibraryStore } from '@/stores/libraryStore';
 import type { Highlight } from '@/types';
 
 interface HighlightsResponse {
@@ -21,6 +22,7 @@ function generateTempId(): string {
 }
 
 interface HighlightState {
+  // Every book's highlights; screens filter by book_id.
   highlights: Highlight[];
   allHighlights: Highlight[];
   loading: boolean;
@@ -29,7 +31,7 @@ interface HighlightState {
   allHasMore: boolean;
   fetchHighlights: (bookId: string) => Promise<void>;
   fetchAllHighlights: (reset?: boolean) => Promise<void>;
-  createHighlight: (bookId: string, text: string, locator: string, color?: string) => Promise<void>;
+  createHighlight: (bookId: string, text: string, locator: string, color?: string) => Promise<Highlight>;
   deleteHighlight: (bookId: string, highlightId: string) => Promise<void>;
   replaceTempId: (tempId: string, realId: string) => void;
 }
@@ -45,16 +47,35 @@ export const useHighlightStore = create<HighlightState>()(
       allHasMore: true,
 
       fetchHighlights: async (bookId: string) => {
+        if (!SYNC_ENABLED) return;
         set({ loading: true });
         try {
           const data = await api.get<HighlightsResponse>(`/api/books/${bookId}/highlights`);
-          set({ highlights: data.highlights, loading: false });
+          set({
+            highlights: [
+              ...get().highlights.filter((h) => h.book_id !== bookId),
+              ...data.highlights,
+            ],
+            loading: false,
+          });
         } catch {
           set({ loading: false });
         }
       },
 
       fetchAllHighlights: async (reset = false) => {
+        if (!SYNC_ENABLED) {
+          const titles = new Map(
+            useLibraryStore.getState().books.map((b) => [b.id, b.title]),
+          );
+          set({
+            allHighlights: get()
+              .highlights.map((h) => ({ ...h, book_title: titles.get(h.book_id) }))
+              .reverse(),
+            allHasMore: false,
+          });
+          return;
+        }
         const { allLoading, allPage, allHasMore } = get();
         if (allLoading || (!allHasMore && !reset)) return;
 
@@ -93,6 +114,8 @@ export const useHighlightStore = create<HighlightState>()(
         };
 
         set({ highlights: [...get().highlights, optimistic] });
+        // Local mode: the generated id is the real, permanent one.
+        if (!SYNC_ENABLED) return optimistic;
 
         try {
           const data = await api.post<HighlightResponse>(`/api/books/${bookId}/highlights`, {
@@ -105,12 +128,14 @@ export const useHighlightStore = create<HighlightState>()(
               h.id === tempId ? data.highlight : h,
             ),
           });
+          return data.highlight;
         } catch (e) {
           if (isNetworkError(e)) {
             useSyncQueueStore.getState().add({
               type: 'CREATE_HIGHLIGHT',
               payload: { bookId, text, locator, color, tempId },
             });
+            return optimistic;
           } else {
             // Non-network error: remove optimistic highlight
             set({ highlights: get().highlights.filter((h) => h.id !== tempId) });
@@ -127,6 +152,7 @@ export const useHighlightStore = create<HighlightState>()(
           highlights: previousHighlights.filter((h) => h.id !== highlightId),
           allHighlights: previousAll.filter((h) => h.id !== highlightId),
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.delete(`/api/books/${bookId}/highlights/${highlightId}`);

@@ -38,6 +38,7 @@ import {
 } from '@/features/reader/utils/parseLocator';
 import { useReaderSession } from '@/features/reader/hooks/useReaderSession';
 import { HighlightItem } from '@/features/highlights/components/HighlightItem';
+import { useBookAnnotations } from '@/features/reader/hooks/useBookAnnotations';
 import { analytics } from '@/shared/lib/analytics';
 import { hapticLight, hapticSuccess } from '@/shared/lib/haptics';
 import { showToast } from '@/shared/components/Toast';
@@ -74,15 +75,13 @@ export function PdfReaderScreen() {
   const { bookId } = route.params;
   const books = useLibraryStore((s) => s.books);
   const updateProgress = useLibraryStore((s) => s.updateProgress);
-  const highlights = useHighlightStore((s) => s.highlights);
+  const { highlights, notes, bookmarks } = useBookAnnotations(bookId);
   const fetchHighlights = useHighlightStore((s) => s.fetchHighlights);
   const createHighlight = useHighlightStore((s) => s.createHighlight);
   const deleteHighlight = useHighlightStore((s) => s.deleteHighlight);
-  const notes = useNoteStore((s) => s.notes);
   const fetchNotes = useNoteStore((s) => s.fetchNotes);
   const createNote = useNoteStore((s) => s.createNote);
   const deleteNote = useNoteStore((s) => s.deleteNote);
-  const bookmarks = useBookmarkStore((s) => s.bookmarks);
   const fetchBookmarks = useBookmarkStore((s) => s.fetchBookmarks);
   const addBookmark = useBookmarkStore((s) => s.addBookmark);
   const removeBookmark = useBookmarkStore((s) => s.removeBookmark);

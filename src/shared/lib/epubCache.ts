@@ -1,9 +1,9 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import { API_URL, getToken } from './api';
+import { API_URL, getToken, SYNC_ENABLED } from './api';
 
 const CACHE_DIR = `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/epub_cache`;
 
-function cachePath(bookId: string) {
+export function cachePath(bookId: string) {
   return `${CACHE_DIR}/${bookId}.epub`;
 }
 
@@ -36,6 +36,8 @@ export async function getCachedEpubPath(bookId: string): Promise<string | null> 
 }
 
 export async function downloadAndCache(bookId: string): Promise<string> {
+  // Local mode: the imported copy is the only one; there is nothing to download.
+  if (!SYNC_ENABLED) throw new Error('Book file not found on this device');
   const token = await getToken();
   const url = `${API_URL}/api/books/${bookId}/file?token=${token}`;
 

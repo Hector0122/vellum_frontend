@@ -9,7 +9,7 @@ class VellumWidgetPackage : ReactPackage {
     override fun createNativeModules(
         reactContext: ReactApplicationContext,
     ): List<NativeModule> {
-        return listOf(VellumWidgetModule(reactContext))
+        return listOf(VellumWidgetModule(reactContext), VellumEpubModule(reactContext))
     }
 
     override fun createViewManagers(

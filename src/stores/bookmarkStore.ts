@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { api, isNetworkError } from '@/shared/lib/api';
+import { api, isNetworkError, SYNC_ENABLED } from '@/shared/lib/api';
 import { useSyncQueueStore } from '@/stores/syncQueueStore';
 
 export interface Bookmark {
@@ -18,6 +18,7 @@ function generateTempId(): string {
 }
 
 interface BookmarkState {
+  // Every book's bookmarks; screens filter by book_id.
   bookmarks: Bookmark[];
   total: number;
   loading: boolean;
@@ -35,12 +36,20 @@ export const useBookmarkStore = create<BookmarkState>()(
       loading: false,
 
       fetchBookmarks: async (bookId: string, limit = 100, offset = 0) => {
+        if (!SYNC_ENABLED) return;
         set({ loading: true });
         try {
           const data = await api.get<{ bookmarks: Bookmark[]; total: number }>(
             `/api/books/${bookId}/bookmarks?limit=${limit}&offset=${offset}`,
           );
-          set({ bookmarks: data.bookmarks, total: data.total, loading: false });
+          set({
+            bookmarks: [
+              ...get().bookmarks.filter((b) => b.book_id !== bookId),
+              ...data.bookmarks,
+            ],
+            total: data.total,
+            loading: false,
+          });
         } catch {
           set({ loading: false });
         }
@@ -58,6 +67,7 @@ export const useBookmarkStore = create<BookmarkState>()(
         };
 
         set({ bookmarks: [...get().bookmarks, optimistic] });
+        if (!SYNC_ENABLED) return;
 
         try {
           const data = await api.post<{ bookmark: Bookmark }>(
@@ -85,6 +95,7 @@ export const useBookmarkStore = create<BookmarkState>()(
       removeBookmark: async (bookId: string, bookmarkId: string) => {
         const previous = get().bookmarks;
         set({ bookmarks: previous.filter((b) => b.id !== bookmarkId) });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.delete('/api/books/' + bookId + '/bookmarks/' + bookmarkId);

@@ -1,5 +1,5 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import { API_URL, getToken } from './api';
+import { API_URL, getToken, SYNC_ENABLED } from './api';
 
 /**
  * Local file cache for non-EPUB documents (PDF, Markdown). Deliberately a
@@ -14,7 +14,7 @@ const CACHE_DIR = `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/document_cache`;
 
 export type CacheableFileType = 'pdf' | 'md';
 
-function cachePath(bookId: string, fileType: CacheableFileType): string {
+export function cachePath(bookId: string, fileType: CacheableFileType): string {
   return `${CACHE_DIR}/${bookId}.${fileType}`;
 }
 
@@ -46,6 +46,8 @@ export async function downloadAndCacheDocument(
   bookId: string,
   fileType: CacheableFileType,
 ): Promise<string> {
+  // Local mode: the imported copy is the only one; there is nothing to download.
+  if (!SYNC_ENABLED) throw new Error('Book file not found on this device');
   const token = await getToken();
   const url = `${API_URL}/api/books/${bookId}/file?token=${token}`;
   const path = cachePath(bookId, fileType);

@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { SYNC_ENABLED } from '@/shared/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import type { RootStackParamList } from '@/types';
 import { colors } from '@/shared/theme/colors';
@@ -62,7 +63,8 @@ export function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Profile section */}
+        {/* Profile section (no account in local mode) */}
+        {SYNC_ENABLED && (
         <View style={styles.profileSection}>
           <View style={styles.avatar}>
             <Icon name="account" size={iconSize.xl} color={colors.accent} />
@@ -72,6 +74,7 @@ export function ProfileScreen() {
           </Text>
           <Text style={styles.email}>{user?.email}</Text>
         </View>
+        )}
 
         {/* Menu items */}
         <View style={styles.menuSection}>
@@ -95,10 +98,12 @@ export function ProfileScreen() {
         </View>
 
         {/* Logout */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Icon name="logout" size={iconSize.md} color={colors.destructive} />
-          <Text style={styles.logoutText}>Cerrar sesión</Text>
-        </TouchableOpacity>
+        {SYNC_ENABLED && (
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+            <Icon name="logout" size={iconSize.md} color={colors.destructive} />
+            <Text style={styles.logoutText}>Cerrar sesión</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
