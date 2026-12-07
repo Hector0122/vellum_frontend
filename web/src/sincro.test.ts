@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { limpiarPaquete, limpiarProgreso, limpiarSubrayado, masNuevos, type Subrayado } from './sincro.ts'
+import { limpiarPaquete, limpiarProgreso, limpiarSubrayado, masNuevos, planLibros, type Subrayado } from './sincro.ts'
 
 const s = (id: string, actualizado: number, extra: Partial<Subrayado> = {}): Subrayado => ({
   id, libroId: 'abc123', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)', color: '#8FD19E', texto: 'hola', nota: '', creado: 1, actualizado, ...extra,
@@ -39,4 +39,10 @@ test('limpiarPaquete descarta registros inválidos sin rechazar el resto', () =>
   assert.deepEqual(limpiarPaquete({ progresos: [{ libroId: 'x' }], subrayados: [s('a1', 2), { id: 3 }] }), { progresos: [], subrayados: [s('a1', 2)] })
   assert.equal(limpiarPaquete({ subrayados: [] }), null)
   assert.equal(limpiarPaquete('hola'), null)
+})
+
+test('planLibros: sube lo que falta en la nube, baja lo que falta aquí y respeta lo quitado', () => {
+  const locales = [{ id: 'solo-aqui', creado: 1 }, { id: 'en-ambos', creado: 1 }, { id: 'quitado-alla', creado: 1 }, { id: 'reimportado', creado: 9 }]
+  const plan = planLibros(locales, ['en-ambos', 'solo-alla'], { 'quitado-alla': 5, reimportado: 5, 'nunca-aqui': 5 })
+  assert.deepEqual(plan, { subir: ['solo-aqui', 'reimportado'], bajar: ['solo-alla'], quitar: ['quitado-alla'] })
 })

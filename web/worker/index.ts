@@ -1,10 +1,11 @@
-// Sirve la PWA (assets estáticos) y sincroniza progreso, subrayados y notas en D1. Los EPUB nunca llegan aquí.
+// Sirve la PWA (assets estáticos) y sincroniza progreso, subrayados y notas en D1, y los EPUB en R2 (/api/libros).
 // Sin cuentas: /api/* exige la clave de sincronización (secreto SYNC_TOKEN), como en viñeta.
 import { limpiarPaquete, type Paquete } from '../src/sincro.ts'
 
-interface Env { ASSETS: Fetcher; DB: D1Database; SYNC_TOKEN: string }
+interface Env { ASSETS: Fetcher; DB: D1Database; LIBROS: R2Bucket; SYNC_TOKEN: string }
 
 const MAX_CUERPO = 10_000_000
+const MAX_LIBRO = 100_000_000 // el límite de cuerpo de Cloudflare en el plan gratis
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
@@ -25,6 +26,9 @@ export default {
     if (url.pathname === '/compartir') return Response.redirect(new URL('/', url).toString(), 303)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (!(await autorizado(req, env))) return json({ error: 'clave incorrecta' }, 401)
+    if (url.pathname === '/api/libros' && req.method === 'GET') return listarLibros(env)
+    const libro = url.pathname.match(/^\/api\/libros\/([0-9a-f]{32})$/)?.[1] // la huella del EPUB
+    if (libro) return atenderLibro(req, env, libro)
     if (url.pathname !== '/api/sincro') return json({ error: 'ruta no encontrada' }, 404)
     if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405)
 
@@ -50,4 +54,47 @@ export default {
     for (const r of results) (r.tipo === 'progreso' ? todo.progresos : todo.subrayados).push(JSON.parse(r.datos))
     return json(todo)
   },
+}
+
+// Los libros que hay en la nube y los que se quitaron (id → cuándo), para que cada dispositivo sepa qué subir, bajar o quitar.
+async function listarLibros(env: Env) {
+  const libros: string[] = []
+  let cursor: string | undefined
+  do {
+    const r = await env.LIBROS.list({ cursor })
+    libros.push(...r.objects.map(o => o.key))
+    cursor = r.truncated ? r.cursor : undefined
+  } while (cursor)
+  const { results } = await env.DB.prepare('SELECT id, borrado FROM libros_borrados').all<{ id: string; borrado: number }>()
+  return json({ libros, borrados: Object.fromEntries(results.map(r => [r.id, r.borrado])) })
+}
+
+async function atenderLibro(req: Request, env: Env, id: string) {
+  if (req.method === 'GET') {
+    const o = await env.LIBROS.get(id)
+    return o ? new Response(o.body, { headers: { 'content-type': 'application/epub+zip', 'cache-control': 'no-store' } }) : json({ error: 'no está' }, 404)
+  }
+  if (req.method === 'PUT') {
+    // el id es el inicio del SHA-256 del archivo; R2 comprueba el SHA-256 completo mientras guarda, sin cargarlo en memoria
+    const sha = req.headers.get('x-sha256') ?? ''
+    if (!/^[0-9a-f]{64}$/.test(sha) || !sha.startsWith(id)) return json({ error: 'huella inválida' }, 422)
+    const largo = Number(req.headers.get('content-length'))
+    if (!(largo > 0)) return json({ error: 'falta content-length' }, 411)
+    if (largo > MAX_LIBRO) return json({ error: 'libro muy grande' }, 413)
+    try {
+      await env.LIBROS.put(id, req.body, { sha256: sha, httpMetadata: { contentType: 'application/epub+zip' } })
+    } catch {
+      return json({ error: 'el archivo no coincide con su huella' }, 422)
+    }
+    await env.DB.prepare('DELETE FROM libros_borrados WHERE id = ?1').bind(id).run()
+    return json({ ok: true })
+  }
+  if (req.method === 'DELETE') {
+    await env.LIBROS.delete(id)
+    // shortcut: la marca usa el reloj del servidor y se compara con el `creado` de cada dispositivo; si un reloj anda muy desfasado, un libro podría volver o quitarse de más.
+    await env.DB.prepare('INSERT INTO libros_borrados (id, borrado) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET borrado = excluded.borrado')
+      .bind(id, Date.now()).run()
+    return json({ ok: true })
+  }
+  return json({ error: 'método no permitido' }, 405)
 }

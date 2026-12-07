@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { borrarLibro, listarLibros, type Libro } from './almacen.ts'
+import { listarLibros, type Libro } from './almacen.ts'
 import { paraContinuar } from './metadatos.ts'
-import { ClaveIncorrecta, guardarClave, leerClave, sincronizar } from './sincronizar.ts'
+import { ClaveIncorrecta, guardarClave, leerClave, quitarLibro, sincronizar } from './sincronizar.ts'
 
 function Portada({ libro }: { libro: Libro }) {
   const url = useMemo(() => (libro.portada ? URL.createObjectURL(libro.portada) : null), [libro.portada])
@@ -28,8 +28,9 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
     e.target.value = ''
   }
   const borrar = async (l: Libro) => {
-    if (!confirm(`¿Quitar "${l.titulo}" de este dispositivo? Sus subrayados se guardan y vuelven si lo importas otra vez.`)) return
-    await borrarLibro(l.id)
+    const donde = leerClave() ? 'de todos tus dispositivos' : 'de este dispositivo'
+    if (!confirm(`¿Quitar "${l.titulo}" ${donde}? Sus subrayados se guardan y vuelven si lo importas otra vez.`)) return
+    await quitarLibro(l.id)
     cargar()
   }
 
@@ -86,12 +87,12 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
 type Estado = 'sincronizando' | 'al-dia' | 'sin-internet' | 'clave-incorrecta'
 const TEXTOS: Record<Estado, string> = {
   sincronizando: 'Sincronizando…',
-  'al-dia': 'Progreso, subrayados y notas al día',
+  'al-dia': 'Libros, progreso, subrayados y notas al día',
   'sin-internet': 'Sin conexión: se sincroniza cuando vuelva el internet',
   'clave-incorrecta': 'La clave no es correcta',
 }
 
-// Como en viñeta: sin cuenta, una clave personal (la misma en todos tus dispositivos). Los EPUB no se suben.
+// Como en viñeta: sin cuenta, una clave personal (la misma en todos tus dispositivos). También viajan los EPUB.
 function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () => void }) {
   const [clave, setClave] = useState(leerClave)
   const [escrita, setEscrita] = useState('')
@@ -100,9 +101,9 @@ function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () =
   const ahora = async (c: string) => {
     setEstado('sincronizando')
     try {
-      const { subrayados, progresos } = await sincronizar(c)
+      const { subrayados, progresos, libros } = await sincronizar(c)
       setEstado('al-dia')
-      if (subrayados.length || progresos.length) onCambio()
+      if (subrayados.length || progresos.length || libros) onCambio()
     } catch (e) {
       setEstado(e instanceof ClaveIncorrecta ? 'clave-incorrecta' : 'sin-internet')
     }
