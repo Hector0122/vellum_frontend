@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { borrarLibro, listarLibros, type Libro } from './almacen.ts'
 import { paraContinuar } from './metadatos.ts'
+import { ClaveIncorrecta, guardarClave, leerClave, sincronizar } from './sincronizar.ts'
 
 function Portada({ libro }: { libro: Libro }) {
   const url = useMemo(() => (libro.portada ? URL.createObjectURL(libro.portada) : null), [libro.portada])
@@ -27,7 +28,7 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
     e.target.value = ''
   }
   const borrar = async (l: Libro) => {
-    if (!confirm(`¿Quitar "${l.titulo}" de este dispositivo? Se borran también sus subrayados.`)) return
+    if (!confirm(`¿Quitar "${l.titulo}" de este dispositivo? Sus subrayados se guardan y vuelven si lo importas otra vez.`)) return
     await borrarLibro(l.id)
     cargar()
   }
@@ -76,7 +77,56 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
           </li>
         ))}
       </ul>
+      {libros && <Sincronizacion cuantos={libros.length} onCambio={cargar} />}
       <p className="version">Vellum {import.meta.env.VITE_APP_VERSION}</p>
     </main>
+  )
+}
+
+type Estado = 'sincronizando' | 'al-dia' | 'sin-internet' | 'clave-incorrecta'
+const TEXTOS: Record<Estado, string> = {
+  sincronizando: 'Sincronizando…',
+  'al-dia': 'Progreso, subrayados y notas al día',
+  'sin-internet': 'Sin conexión: se sincroniza cuando vuelva el internet',
+  'clave-incorrecta': 'La clave no es correcta',
+}
+
+// Como en viñeta: sin cuenta, una clave personal (la misma en todos tus dispositivos). Los EPUB no se suben.
+function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () => void }) {
+  const [clave, setClave] = useState(leerClave)
+  const [escrita, setEscrita] = useState('')
+  const [estado, setEstado] = useState<Estado>('sincronizando')
+
+  const ahora = async (c: string) => {
+    setEstado('sincronizando')
+    try {
+      const { subrayados, progresos } = await sincronizar(c)
+      setEstado('al-dia')
+      if (subrayados.length || progresos.length) onCambio()
+    } catch (e) {
+      setEstado(e instanceof ClaveIncorrecta ? 'clave-incorrecta' : 'sin-internet')
+    }
+  }
+  // al abrir la biblioteca (también al salir del lector) y al importar o quitar libros
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (clave) ahora(clave) }, [clave, cuantos])
+
+  return (
+    <section className="sincro" aria-live="polite">
+      {clave ? <>
+        <p>{TEXTOS[estado]}</p>
+        <div className="acciones-sincro">
+          <button className="btn" onClick={() => ahora(clave)} disabled={estado === 'sincronizando'}>Sincronizar ahora</button>
+          <button className="btn" onClick={() => { guardarClave(null); setClave(null) }}>Cambiar clave</button>
+        </div>
+      </> : <>
+        <label className="campo">Clave de sincronización
+          <input value={escrita} onChange={e => setEscrita(e.target.value)} autoComplete="off" autoCapitalize="none"
+            spellCheck={false} placeholder="La misma en todos tus dispositivos" />
+        </label>
+        <button className="btn" disabled={!escrita.trim()}
+          onClick={() => { const c = escrita.trim(); guardarClave(c); setEscrita(''); setClave(c) }}>Conectar</button>
+      </>}
+    </section>
   )
 }
