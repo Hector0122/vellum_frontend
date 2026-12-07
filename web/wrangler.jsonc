@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "vellum",
-      "database_id": "00000000-0000-0000-0000-000000000000", // reemplázalo por el id que da `wrangler d1 create vellum`
+      "database_id": "13e72a85-fa1f-42d3-b136-3850ed4330f0",
       "migrations_dir": "migraciones"
     }
   ]
