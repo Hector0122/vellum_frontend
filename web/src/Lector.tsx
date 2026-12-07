@@ -4,6 +4,7 @@ import type { FoliateView, Ubicacion } from 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import { compare } from 'foliate-js/epubcfi.js'
 import { actualizarLibro, guardarSubrayado, leerLibro, listarSubrayados, type Subrayado } from './almacen.ts'
+import { sincronizarEnSegundoPlano } from './sincronizar.ts'
 import { COLORES, TEMAS, cssDelLibro, guardarTema, temaGuardado, type Tema } from './temas.ts'
 
 type Seleccion = { index: number; range: Range; texto: string }
@@ -35,15 +36,28 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
     let cerrado = false
     let pendiente: { cfi: string; fraccion: number } | null = null
     let temporizador: ReturnType<typeof setTimeout> | undefined
-    const guardarProgreso = () => {
+    const guardarProgreso = async () => {
       clearTimeout(temporizador)
       if (!pendiente) return
       const progreso = { ...pendiente, actualizado: Date.now() }
       pendiente = null
-      actualizarLibro(id, { progreso, abierto: Date.now() })
+      await actualizarLibro(id, { progreso, abierto: Date.now() })
     }
-    const alOcultar = () => { if (document.visibilityState === 'hidden') guardarProgreso() }
-    document.addEventListener('visibilitychange', alOcultar)
+    // al irse (bloquear el celular, cambiar de app) se sube lo leído; al volver se baja lo leído en otro dispositivo
+    const alCambiarVisibilidad = async () => {
+      if (document.visibilityState === 'hidden') return guardarProgreso().then(sincronizarEnSegundoPlano)
+      const cambios = await sincronizarEnSegundoPlano()
+      if (!cambios || cerrado) return
+      for (const s of cambios.subrayados.filter(s => s.libroId === id)) {
+        const antes = [...porCfi.current.values()].find(x => x.id === s.id)
+        if (antes) { porCfi.current.delete(antes.cfi); view.deleteAnnotation({ value: antes.cfi }) }
+        if (!s.borrado) { porCfi.current.set(s.cfi, s); view.addAnnotation({ value: s.cfi, color: s.color }) }
+      }
+      refrescar()
+      const p = cambios.progresos.find(p => p.libroId === id)
+      if (p) view.goTo(p.cfi)
+    }
+    document.addEventListener('visibilitychange', alCambiarVisibilidad)
 
     const view = document.createElement('foliate-view') as FoliateView
     vista.current = view
@@ -122,8 +136,8 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
 
     return () => {
       cerrado = true
-      guardarProgreso()
-      document.removeEventListener('visibilitychange', alOcultar)
+      guardarProgreso().then(sincronizarEnSegundoPlano)
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad)
       removeEventListener('keydown', teclas)
       view.close?.()
       view.remove()
@@ -240,7 +254,7 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
               <ul>
                 {subrayados.map(s => (
                   <li key={s.id} className="subrayado" style={{ borderColor: s.color }}>
-                    <button className="enlace" onClick={() => { vista.current?.goTo(s.cfi); setPanel(null) }}>{s.texto}</button>
+                    <button className="enlace" onClick={() => { vista.current?.goTo(s.cfi); setActivo(s); setPanel(null) }}>{s.texto}</button>
                     {s.nota && <p className="nota">{s.nota}</p>}
                   </li>
                 ))}
