@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { mdiArrowLeft, mdiClose, mdiMarker, mdiTableOfContents } from '@mdi/js'
 import 'foliate-js/view.js'
 import type { FoliateView, Ubicacion } from 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import { compare } from 'foliate-js/epubcfi.js'
 import { actualizarLibro, guardarSubrayado, leerLibro, listarSubrayados, type Subrayado } from './almacen.ts'
+import { Icon } from './Icon.tsx'
 import { sincronizarEnSegundoPlano } from './sincronizar.ts'
 import { COLORES, TEMAS, cssDelLibro, guardarTema, temaGuardado, type Tema } from './temas.ts'
 
@@ -190,10 +192,10 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
 
       {barra && (
         <header className="barra-lector">
-          <button className="icono-btn" onClick={onSalir} aria-label="Volver a la biblioteca">←</button>
+          <button className="icono-btn" onClick={onSalir} aria-label="Volver a la biblioteca"><Icon path={mdiArrowLeft} /></button>
           <span className="titulo-lector">{titulo}</span>
-          <button className="icono-btn" onClick={() => setPanel('indice')} aria-label="Índice">☰</button>
-          <button className="icono-btn" onClick={() => setPanel('subrayados')} aria-label="Subrayados y notas">✎</button>
+          <button className="icono-btn" onClick={() => setPanel('indice')} aria-label="Índice"><Icon path={mdiTableOfContents} /></button>
+          <button className="icono-btn" onClick={() => setPanel('subrayados')} aria-label="Subrayados y notas"><Icon path={mdiMarker} /></button>
           <select value={tema} onChange={e => setTema(e.target.value as Tema)} aria-label="Tema">
             {Object.entries(TEMAS).map(([k, t]) => <option key={k} value={k}>{t.nombre}</option>)}
           </select>
@@ -238,7 +240,7 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
           <div className="panel-contenido" onClick={e => e.stopPropagation()}>
             <header>
               <h2>{panel === 'indice' ? 'Índice' : 'Subrayados y notas'}</h2>
-              <button className="icono-btn" onClick={() => setPanel(null)} aria-label="Cerrar">✕</button>
+              <button className="icono-btn" onClick={() => setPanel(null)} aria-label="Cerrar"><Icon path={mdiClose} /></button>
             </header>
             {panel === 'indice' ? (
               <ul>

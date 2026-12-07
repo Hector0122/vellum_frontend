@@ -24,8 +24,8 @@ export default defineConfig({
         lang: 'es',
         start_url: '/',
         display: 'standalone',
-        theme_color: '#4A7DB8',
-        background_color: '#F8F5EF',
+        theme_color: '#F5A623', // primary de la marca vellum (arcd_kit)
+        background_color: '#FFFFFF',
         icons: [
           { src: '/icono-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icono-512.png', sizes: '512x512', type: 'image/png' },
@@ -43,7 +43,7 @@ export default defineConfig({
         launch_handler: { client_mode: 'focus-existing' },
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       devOptions: { enabled: false },
