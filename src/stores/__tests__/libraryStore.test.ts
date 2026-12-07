@@ -11,6 +11,7 @@ jest.mock('@/shared/lib/api', () => ({
     delete: jest.fn(),
   },
   isNetworkError: jest.fn(),
+  SYNC_ENABLED: true, // these tests cover the server-sync path
 }));
 
 const mockedApi = api as jest.Mocked<typeof api>;

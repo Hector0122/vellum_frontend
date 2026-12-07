@@ -13,6 +13,12 @@ function CachedImageInner({ uri, style }: CachedImageProps) {
   useEffect(() => {
     let mounted = true;
 
+    if (uri.startsWith('file://')) {
+      // Already on the device (e.g. a cover extracted from an imported EPUB).
+      setLocalUri(uri);
+      return;
+    }
+
     (async () => {
       const cached = await getCachedImageUri(uri);
       if (cached && mounted) {

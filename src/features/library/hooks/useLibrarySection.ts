@@ -21,9 +21,9 @@ export const SECTION_ICONS: Record<LibrarySection, string> = {
 };
 
 export const SECTION_EMPTY_TEXT: Record<LibrarySection, string> = {
-  epub: 'Tap + to upload an EPUB',
-  pdf: 'Tap + to upload a PDF',
-  md: 'Tap + to upload a Markdown note',
+  epub: 'Tap + to import an EPUB',
+  pdf: 'Tap + to import a PDF',
+  md: 'Tap + to import a Markdown note',
 };
 
 /**

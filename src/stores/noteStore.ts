@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { api, isNetworkError } from '@/shared/lib/api';
+import { api, isNetworkError, SYNC_ENABLED } from '@/shared/lib/api';
 import { useSyncQueueStore } from '@/stores/syncQueueStore';
 import type { Note } from '@/types';
 
@@ -21,6 +21,7 @@ function generateTempId(): string {
 }
 
 interface NoteState {
+  // Every book's notes; screens filter by book_id.
   notes: Note[];
   allNotes: Note[];
   loading: boolean;
@@ -45,16 +46,24 @@ export const useNoteStore = create<NoteState>()(
       allHasMore: true,
 
       fetchNotes: async (bookId: string) => {
+        if (!SYNC_ENABLED) return;
         set({ loading: true });
         try {
           const data = await api.get<NotesResponse>(`/api/books/${bookId}/notes`);
-          set({ notes: data.notes, loading: false });
+          set({
+            notes: [...get().notes.filter((n) => n.book_id !== bookId), ...data.notes],
+            loading: false,
+          });
         } catch {
           set({ loading: false });
         }
       },
 
       fetchAllNotes: async (reset = false) => {
+        if (!SYNC_ENABLED) {
+          set({ allNotes: get().notes, allHasMore: false });
+          return;
+        }
         const { allLoading, allPage, allHasMore } = get();
         if (allLoading || (!allHasMore && !reset)) return;
 
@@ -95,6 +104,7 @@ export const useNoteStore = create<NoteState>()(
           notes: [...get().notes, optimistic],
           allNotes: [...get().allNotes, optimistic],
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           const data = await api.post<NoteResponse>(`/api/books/${bookId}/notes`, {
@@ -129,6 +139,7 @@ export const useNoteStore = create<NoteState>()(
           notes: previousNotes.filter((n) => n.id !== noteId),
           allNotes: previousAll.filter((n) => n.id !== noteId),
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.delete(`/api/books/${bookId}/notes/${noteId}`);

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { api, isNetworkError } from '@/shared/lib/api';
+import { api, isNetworkError, SYNC_ENABLED } from '@/shared/lib/api';
 import { useSyncQueueStore } from '@/stores/syncQueueStore';
 import type { Book } from '@/types';
 
@@ -17,6 +17,7 @@ interface LibraryState {
   books: Book[];
   loading: boolean;
   fetchBooks: () => Promise<void>;
+  addBook: (book: Book) => void;
   deleteBook: (bookId: string) => Promise<void>;
   updateProgress: (bookId: string, progress: number, locator?: string, currentPage?: number, totalPages?: number) => Promise<void>;
   markAsRead: (bookId: string) => Promise<void>;
@@ -30,6 +31,7 @@ export const useLibraryStore = create<LibraryState>()(
       loading: false,
 
       fetchBooks: async () => {
+        if (!SYNC_ENABLED) return;
         set({ loading: true });
         try {
           const data = await api.get<BooksResponse>('/api/books');
@@ -57,9 +59,14 @@ export const useLibraryStore = create<LibraryState>()(
         }
       },
 
+      addBook: (book: Book) => {
+        set({ books: [book, ...get().books] });
+      },
+
       deleteBook: async (bookId: string) => {
         const previous = get().books;
         set({ books: previous.filter((b) => b.id !== bookId) });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.delete(`/api/books/${bookId}`);
@@ -99,6 +106,7 @@ export const useLibraryStore = create<LibraryState>()(
               : b,
           ),
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.patch<BookResponse>(`/api/books/${bookId}`, {
@@ -129,6 +137,7 @@ export const useLibraryStore = create<LibraryState>()(
               : b,
           ),
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.patch<BookResponse>(`/api/books/${bookId}`, {
@@ -171,6 +180,7 @@ export const useLibraryStore = create<LibraryState>()(
               : b,
           ),
         });
+        if (!SYNC_ENABLED) return;
 
         try {
           await api.patch<BookResponse>(`/api/books/${bookId}`, {

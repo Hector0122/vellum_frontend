@@ -34,11 +34,11 @@ import type {
   SelectionActionEvent,
   DecorationActivatedEvent,
   Decoration,
-  DecorationGroup,
   Preferences,
 } from 'react-native-readium';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useHighlightStore } from '@/stores/highlightStore';
+import { SYNC_ENABLED } from '@/shared/lib/api';
 import { useNoteStore } from '@/stores/noteStore';
 import { useBookmarkStore } from '@/stores/bookmarkStore';
 import {
@@ -58,6 +58,7 @@ import { parseEpubLocator as parseLocator } from '@/features/reader/utils/parseL
 import { useReaderSession } from '@/features/reader/hooks/useReaderSession';
 import { useLocatorPersistence } from '@/features/reader/hooks/useLocatorPersistence';
 import { HighlightItem } from '@/features/highlights/components/HighlightItem';
+import { useBookAnnotations } from '@/features/reader/hooks/useBookAnnotations';
 import { analytics } from '@/shared/lib/analytics';
 import { hapticLight, hapticSuccess } from '@/shared/lib/haptics';
 import { showToast } from '@/shared/components/Toast';
@@ -82,8 +83,18 @@ const FLATLIST_CONFIG = {
   removeClippedSubviews: true,
 };
 
+// One selection action per highlighter color: picking the color *is* the
+// highlight action, so no extra picker UI is needed.
+const HIGHLIGHT_COLORS: { id: string; label: string; color: string }[] = [
+  { id: 'highlight:yellow', label: 'Yellow', color: colors.highlightYellow },
+  { id: 'highlight:green', label: 'Green', color: colors.highlightGreen },
+  { id: 'highlight:blue', label: 'Blue', color: colors.highlightBlue },
+  { id: 'highlight:pink', label: 'Pink', color: colors.highlightPink },
+  { id: 'highlight:purple', label: 'Purple', color: colors.highlightPurple },
+];
+
 const selectionActions: SelectionAction[] = [
-  { id: 'highlight', label: 'Highlight' },
+  ...HIGHLIGHT_COLORS.map(({ id, label }) => ({ id, label })),
   { id: 'bookmark', label: 'Bookmark' },
 ];
 
@@ -113,11 +124,10 @@ export function EpubReaderScreen() {
   const { bookId } = route.params;
   const books = useLibraryStore(s => s.books);
   const updateProgress = useLibraryStore(s => s.updateProgress);
-  const highlights = useHighlightStore(s => s.highlights);
+  const { highlights, notes, bookmarks } = useBookAnnotations(bookId);
   const fetchHighlights = useHighlightStore(s => s.fetchHighlights);
   const createHighlight = useHighlightStore(s => s.createHighlight);
   const deleteHighlight = useHighlightStore(s => s.deleteHighlight);
-  const notes = useNoteStore(s => s.notes);
   const fetchNotes = useNoteStore(s => s.fetchNotes);
   const createNote = useNoteStore(s => s.createNote);
   const deleteNote = useNoteStore(s => s.deleteNote);
@@ -129,8 +139,6 @@ export function EpubReaderScreen() {
   const [toc, setToc] = useState<{ label: string; href: string; depth: number }[]>([]);
   const [positions, setPositions] = useState<{ totalCount: number } | null>(null);
   const [file, setFile] = useState<ReadiumFile | null>(null);
-  const [decorations, setDecorations] = useState<DecorationGroup[]>([]);
-  const [theme, setTheme] = useState<string>('sepia');
   const [showChapters, setShowChapters] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
@@ -144,9 +152,10 @@ export function EpubReaderScreen() {
     decreaseSize,
     cycleFont,
     fontLabel,
+    theme,
+    setTheme,
     loaded: fontPrefsLoaded,
   } = useFontPrefs();
-  const bookmarks = useBookmarkStore(s => s.bookmarks);
   const fetchBookmarks = useBookmarkStore(s => s.fetchBookmarks);
   const addBookmark = useBookmarkStore(s => s.addBookmark);
   const removeBookmark = useBookmarkStore(s => s.removeBookmark);
@@ -220,11 +229,38 @@ export function EpubReaderScreen() {
         return;
       }
 
-      const initialLocation = parseLocator(book?.progress_locator) ?? undefined;
+      // Read the saved position once, from the store directly: depending on
+      // `book` would re-run this (and reload the publication) on every
+      // progress save, i.e. every page turn.
+      const saved = useLibraryStore.getState().books.find((b) => b.id === bookId);
+      const initialLocation = parseLocator(saved?.progress_locator) ?? undefined;
 
       setFile({ url: makeFileUrl(path), initialLocation });
     })();
-  }, [bookId, fetchHighlights, fetchNotes, book]);
+  }, [bookId, fetchHighlights, fetchNotes]);
+
+  // Derived from the store, so highlights are always the open book's and
+  // repaint whenever one is added or deleted (each decoration id is the
+  // highlight's own id, which is what makes tap-to-delete work).
+  const decorations = useMemo(
+    () => [
+      {
+        name: 'highlights',
+        decorations: highlights
+          .map((h) => {
+            const locator = parseLocator(h.locator);
+            if (!locator) return null;
+            return {
+              id: h.id,
+              locator,
+              style: { type: 'highlight' as const, tint: h.color },
+            };
+          })
+          .filter(Boolean) as Decoration[],
+      },
+    ],
+    [highlights],
+  );
 
   const handlePublicationReady = useCallback(
     (event: PublicationReadyEvent) => {
@@ -238,49 +274,19 @@ export function EpubReaderScreen() {
       } catch {
         setToc([]);
       }
-
-      const hlDecorations: Decoration[] = highlights
-        .map((h) => {
-          const locator = parseLocator(h.locator);
-          if (!locator) return null;
-          return {
-            id: h.id,
-            locator,
-            style: { type: 'highlight' as const, tint: h.color },
-          };
-        })
-        .filter(Boolean) as Decoration[];
-
-      setDecorations([{ name: 'highlights', decorations: hlDecorations }]);
     },
-    [fetchBookmarks, bookId, highlights],
+    [fetchBookmarks, bookId],
   );
 
   const handleSelectionAction = useCallback(
     (event: SelectionActionEvent) => {
-      if (event.actionId === 'highlight') {
-        const color = colors.highlightYellow;
+      const highlightColor = HIGHLIGHT_COLORS.find((c) => c.id === event.actionId);
+      if (highlightColor) {
         const locatorStr = JSON.stringify(event.locator);
-        createHighlight(bookId, event.selectedText || '', locatorStr, color)
+        createHighlight(bookId, event.selectedText || '', locatorStr, highlightColor.color)
           .then(() => {
             hapticSuccess();
             showToast('success', 'Highlight created');
-            const newDecoration: Decoration = {
-              id: `hl_${Date.now()}`,
-              locator: event.locator,
-              style: { type: 'highlight', tint: color },
-            };
-            setDecorations((prev) => {
-              const group = prev.find((g) => g.name === 'highlights');
-              if (group) {
-                return prev.map((g) =>
-                  g.name === 'highlights'
-                    ? { ...g, decorations: [...g.decorations, newDecoration] }
-                    : g,
-                );
-              }
-              return [...prev, { name: 'highlights', decorations: [newDecoration] }];
-            });
           })
           .catch((err: any) => {
             showToast('error', 'Error', err.message);
@@ -312,16 +318,6 @@ export function EpubReaderScreen() {
           style: 'destructive',
           onPress: () => {
             deleteHighlight(bookId, event.decoration.id)
-              .then(() => {
-                setDecorations((prev) =>
-                  prev.map((g) => ({
-                    ...g,
-                    decorations: g.decorations.filter(
-                      (d) => d.id !== event.decoration.id,
-                    ),
-                  })),
-                );
-              })
               .catch(() => {
                 showToast('error', 'Failed to delete highlight');
               });
@@ -470,16 +466,6 @@ export function EpubReaderScreen() {
           style: 'destructive',
           onPress: () => {
             deleteHighlight(bookId, highlightId)
-              .then(() => {
-                setDecorations((prev) =>
-                  prev.map((g) => ({
-                    ...g,
-                    decorations: g.decorations.filter(
-                      (d) => d.id !== highlightId,
-                    ),
-                  })),
-                );
-              })
               .catch(() => {
                 showToast('error', 'Failed to delete highlight');
               });
@@ -568,7 +554,7 @@ export function EpubReaderScreen() {
     const idx = THEME_OPTIONS.findIndex((t) => t.value === theme);
     const next = THEME_OPTIONS[(idx + 1) % THEME_OPTIONS.length].value;
     setTheme(next);
-  }, [theme]);
+  }, [theme, setTheme]);
 
   if (!book) {
     return (
@@ -701,13 +687,16 @@ export function EpubReaderScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              style={styles.aiSummaryBtn}
-              onPress={handleShowSummary}
-            >
-              <Icon name="auto-fix" size={iconSize.sm} color={colors.success} />
-              <Text style={styles.aiSummaryBtnText}>AI Summary</Text>
-            </TouchableOpacity>
+            {/* AI summaries need the server; hidden in local mode. */}
+            {SYNC_ENABLED && (
+              <TouchableOpacity
+                style={styles.aiSummaryBtn}
+                onPress={handleShowSummary}
+              >
+                <Icon name="auto-fix" size={iconSize.sm} color={colors.success} />
+                <Text style={styles.aiSummaryBtnText}>AI Summary</Text>
+              </TouchableOpacity>
+            )}
           </Animated.View>
         </View>
       )}

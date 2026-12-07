@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppNavigator } from './src/navigation';
 import { Toast } from './src/shared/components/Toast';
 import { useSyncQueue } from './src/shared/hooks/useSyncQueue';
+import { SYNC_ENABLED } from './src/shared/lib/api';
 
 function SyncQueueProvider() {
   useSyncQueue();
@@ -15,7 +16,7 @@ export default function App() {
     <SafeAreaProvider>
       <GestureHandlerRootView style={styles.root}>
         <StatusBar barStyle="light-content" translucent={false} backgroundColor="#12121A" />
-        <SyncQueueProvider />
+        {SYNC_ENABLED && <SyncQueueProvider />}
         <AppNavigator />
         <Toast />
       </GestureHandlerRootView>

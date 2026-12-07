@@ -14,6 +14,9 @@ import { DiscoverScreen } from '@/features/discover/screens/DiscoverScreen';
 import { WishlistScreen } from '@/features/discover/screens/WishlistScreen';
 import { ProfileScreen } from '@/features/profile/screens/ProfileScreen';
 import { colors } from '@/shared/theme/colors';
+import { SYNC_ENABLED } from '@/shared/lib/api';
+import { importDocument } from '@/shared/lib/importDocument';
+import { showToast } from '@/shared/components/Toast';
 import type { RootStackParamList, AuthStackParamList } from '@/types';
 
 const linking = {
@@ -47,29 +50,38 @@ function AuthNavigator() {
 }
 
 export function AppNavigator() {
-  const { isAuthenticated, loading, loadSession } = useAuth();
+  const auth = useAuth();
+  // Local mode needs no account: the library lives on the device.
+  const isAuthenticated = !SYNC_ENABLED || auth.isAuthenticated;
+  const loading = SYNC_ENABLED && auth.loading;
+  const { loadSession } = auth;
   const navigationRef = useRef<NavigationContainerRef<RootStackParamList>>(null);
 
   useEffect(() => {
-    loadSession();
+    if (SYNC_ENABLED) loadSession();
   }, [loadSession]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const sub = Linking.addEventListener('url', ({ url }) => {
+    const handleUrl = async (url: string | null) => {
+      if (!url) return;
       if (url.startsWith('vellum://reader/')) {
         const bookId = url.replace('vellum://reader/', '');
         navigationRef.current?.navigate('Reader', { bookId });
+      } else if (url.startsWith('content://') || url.startsWith('file://')) {
+        // "Open with" / "Share to" Vellum (see MainActivity + manifest).
+        try {
+          const { book } = await importDocument(url, url.split('/').pop());
+          navigationRef.current?.navigate('Reader', { bookId: book.id });
+        } catch (err: any) {
+          showToast('error', 'Could not open file', err.message);
+        }
       }
-    });
+    };
 
-    Linking.getInitialURL().then((url) => {
-      if (url && url.startsWith('vellum://reader/')) {
-        const bookId = url.replace('vellum://reader/', '');
-        navigationRef.current?.navigate('Reader', { bookId });
-      }
-    });
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+    Linking.getInitialURL().then(handleUrl);
 
     return () => sub.remove();
   }, [isAuthenticated]);

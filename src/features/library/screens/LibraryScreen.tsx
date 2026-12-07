@@ -19,7 +19,9 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { useLibraryStore } from '@/stores/libraryStore';
-import { api } from '@/shared/lib/api';
+import { api, SYNC_ENABLED } from '@/shared/lib/api';
+import { importDocument, removeLocalFiles } from '@/shared/lib/importDocument';
+import { CachedImage } from '@/shared/components/CachedImage';
 import { removeCachedEpub } from '@/shared/lib/epubCache';
 import { analytics } from '@/shared/lib/analytics';
 import { hapticLight, hapticSuccess } from '@/shared/lib/haptics';
@@ -142,6 +144,24 @@ export function LibraryScreen() {
         type: ['application/epub+zip', 'application/pdf', 'text/markdown', types.plainText],
       });
 
+      if (!SYNC_ENABLED) {
+        setUploading(true);
+        const { book, duplicate } = await importDocument(file.uri, file.name);
+        setSection(book.file_type);
+        if (duplicate) {
+          Alert.alert(
+            'Libro duplicado',
+            `Ya tienes "${book.title}" en tu biblioteca.`,
+            [{ text: 'OK' }],
+          );
+          return;
+        }
+        hapticSuccess();
+        showToast('success', 'Added to library', `"${book.title}"`);
+        analytics.trackEvent('book_upload', { file_type: book.file_type });
+        return;
+      }
+
       if (!file.name) return;
       const ext = file.name.split('.').pop()?.toLowerCase();
       const fileType: 'epub' | 'pdf' | 'md' =
@@ -217,6 +237,15 @@ export function LibraryScreen() {
     }
   }, [fetchBooks, setSection]);
 
+  // Kindle-style "Continue reading": the most recently opened unfinished book.
+  const continueBook = useMemo(
+    () =>
+      books
+        .filter((b) => b.last_opened_at && b.status !== 'read')
+        .sort((a, b) => (b.last_opened_at! > a.last_opened_at! ? 1 : -1))[0],
+    [books],
+  );
+
   const handleBookPress = useCallback((book: Book) => {
     hapticLight();
     analytics.trackBookOpen(book.id, book.title);
@@ -277,7 +306,8 @@ export function LibraryScreen() {
         onPress: async () => {
           try {
             await deleteBook(contextBook.id);
-            removeCachedEpub(contextBook.id);
+            if (SYNC_ENABLED) removeCachedEpub(contextBook.id);
+            else removeLocalFiles(contextBook);
             showToast('info', 'Book deleted', `"${contextBook.title}" removed`);
             analytics.trackEvent('book_delete', { book_id: contextBook.id });
           } catch (err: any) {
@@ -331,6 +361,47 @@ export function LibraryScreen() {
               <Icon name="account-circle-outline" size={iconSize.lg} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
+
+          {continueBook && (
+            <TouchableOpacity
+              style={styles.continueCard}
+              onPress={() => handleBookPress(continueBook)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Continuar leyendo ${continueBook.title}`}
+            >
+              {continueBook.cover_url ? (
+                <CachedImage uri={continueBook.cover_url} style={styles.continueCover} />
+              ) : (
+                <View style={[styles.continueCover, styles.continueCoverEmpty]}>
+                  <Icon name="book-open-variant" size={iconSize.md} color={colors.textMuted} />
+                </View>
+              )}
+              <View style={styles.continueInfo}>
+                <Text style={styles.continueLabel}>Continuar leyendo</Text>
+                <Text style={styles.continueTitle} numberOfLines={2}>
+                  {continueBook.title}
+                </Text>
+                {continueBook.author ? (
+                  <Text style={styles.continueAuthor} numberOfLines={1}>
+                    {continueBook.author}
+                  </Text>
+                ) : null}
+                <View style={styles.continueTrack}>
+                  <View
+                    style={[
+                      styles.continueFill,
+                      { width: `${Math.round(continueBook.progress_percent || 0)}%` },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.continuePercent}>
+                  {Math.round(continueBook.progress_percent || 0)}%
+                </Text>
+              </View>
+              <Icon name="play-circle" size={iconSize.lg} color={colors.accent} />
+            </TouchableOpacity>
+          )}
 
           {/* Format sections — Books/PDFs/Notes never mix (see
               specs/document-format-sections/spec.md) */}
@@ -633,6 +704,59 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  continueCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: 12,
+    marginBottom: 12,
+  },
+  continueCover: {
+    width: 56,
+    height: 84,
+    borderRadius: radius.sm,
+  },
+  continueCoverEmpty: {
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  continueInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  continueLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.accent,
+    textTransform: 'uppercase',
+  },
+  continueTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  continueAuthor: {
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  continueTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  continueFill: {
+    height: 4,
+    backgroundColor: colors.accent,
+  },
+  continuePercent: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
   sectionTabs: {
     flexDirection: 'row',
