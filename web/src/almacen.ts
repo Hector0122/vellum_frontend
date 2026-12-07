@@ -1,8 +1,9 @@
 // Todo vive en este dispositivo (IndexedDB). Los libros guardan el archivo EPUB como Blob.
 // Subrayados y progreso llevan `actualizado`, y un subrayado borrado queda como marca (`borrado`),
-// para poder sincronizarlos más adelante entre dispositivos sin perder borrados.
+// para sincronizarlos entre dispositivos sin perder borrados (sincronizar.ts).
 
-export type Progreso = { cfi: string; fraccion: number; actualizado: number }
+import type { Progreso, Subrayado } from './sincro.ts'
+export type { Progreso, Subrayado }
 
 export type Libro = {
   id: string // huella SHA-256 del archivo: el mismo EPUB tiene el mismo id en cualquier dispositivo
@@ -13,18 +14,6 @@ export type Libro = {
   creado: number
   abierto?: number // última vez que se abrió; ordena "Continuar leyendo"
   progreso?: Progreso
-}
-
-export type Subrayado = {
-  id: string
-  libroId: string
-  cfi: string
-  color: string
-  texto: string
-  nota: string
-  creado: number
-  actualizado: number
-  borrado?: boolean
 }
 
 const pedir = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, mal) => { r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error) })
@@ -48,19 +37,17 @@ const almacen = async (nombre: string, modo: IDBTransactionMode) => (await abrir
 export const guardarLibro = async (l: Libro) => { await pedir((await almacen('libros', 'readwrite')).put(l)) }
 export const leerLibro = async (id: string) => (await pedir((await almacen('libros', 'readonly')).get(id))) as Libro | undefined
 export const listarLibros = async () => (await pedir((await almacen('libros', 'readonly')).getAll())) as Libro[]
-export async function borrarLibro(id: string) {
-  await pedir((await almacen('libros', 'readwrite')).delete(id))
-  for (const s of await todosLosSubrayados(id)) await guardarSubrayado({ ...s, borrado: true, actualizado: Date.now() })
-}
+// Quita solo el archivo: sus subrayados se quedan (y siguen en los otros dispositivos); vuelven si se reimporta.
+export const borrarLibro = async (id: string) => { await pedir((await almacen('libros', 'readwrite')).delete(id)) }
 
 export async function actualizarLibro(id: string, cambio: Partial<Libro>) {
   const l = await leerLibro(id)
   if (l) await guardarLibro({ ...l, ...cambio })
 }
 
-const todosLosSubrayados = async (libroId: string) =>
-  (await pedir((await almacen('subrayados', 'readonly')).index('libroId').getAll(libroId))) as Subrayado[]
-export const listarSubrayados = async (libroId: string) => (await todosLosSubrayados(libroId)).filter(s => !s.borrado)
+export const listarSubrayados = async (libroId: string) =>
+  ((await pedir((await almacen('subrayados', 'readonly')).index('libroId').getAll(libroId))) as Subrayado[]).filter(s => !s.borrado)
+export const todosLosSubrayados = async () => (await pedir((await almacen('subrayados', 'readonly')).getAll())) as Subrayado[] // con borrados
 export const guardarSubrayado = async (s: Subrayado) => { await pedir((await almacen('subrayados', 'readwrite')).put(s)) }
 
 export async function guardarEntrantes(archivos: File[]) {

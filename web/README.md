@@ -23,3 +23,28 @@ El id de cada libro es la huella SHA-256 del archivo: el mismo EPUB no se duplic
 ## Versión
 
 La biblioteca muestra la versión abajo (`VITE_APP_VERSION`; si no llega del entorno, `git describe --tags --always --dirty`).
+
+## Sincronización (Cloudflare Worker + D1)
+
+Entre dispositivos viajan solo el progreso, los subrayados y las notas; cada EPUB se queda en su dispositivo
+(el id del libro es la huella del archivo, así que el mismo EPUB se reconoce en todos lados).
+No hay cuentas: una clave personal (`SYNC_TOKEN`) que escribes una vez en cada dispositivo, como en viñeta.
+El mismo Worker sirve la PWA (`worker/index.ts`, `wrangler.jsonc`, `migraciones/`).
+
+Probar en local (D1 local, nada se sube):
+
+```sh
+echo 'SYNC_TOKEN=una-clave-de-prueba' > .dev.vars        # .dev.vars no se versiona
+npx wrangler d1 migrations apply vellum --local
+npm run worker                                           # build + wrangler dev en http://localhost:8787
+```
+
+Desplegar (una sola vez lo primero, luego solo `npm run deploy`):
+
+```sh
+npx wrangler login
+npx wrangler d1 create vellum                    # copia el database_id a wrangler.jsonc
+npx wrangler d1 migrations apply vellum --remote
+npx wrangler secret put SYNC_TOKEN               # tu clave; la misma que escribirás en cada dispositivo
+npm run deploy
+```

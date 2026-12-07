@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vellum",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/compartir"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vellum",
+      "database_id": "13e72a85-fa1f-42d3-b136-3850ed4330f0",
+      "migrations_dir": "migraciones"
+    }
+  ]
+}
