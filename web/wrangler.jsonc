@@ -16,5 +16,8 @@
       "database_id": "13e72a85-fa1f-42d3-b136-3850ed4330f0",
       "migrations_dir": "migraciones"
     }
+  ],
+  "r2_buckets": [
+    { "binding": "LIBROS", "bucket_name": "vellum-libros" }
   ]
 }

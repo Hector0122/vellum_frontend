@@ -1,5 +1,5 @@
 // Lógica pura de la sincronización, compartida por la app y el Worker (sin DOM ni Cloudflare).
-// Viajan solo el progreso de cada libro y los subrayados con sus notas; los EPUB se quedan en cada dispositivo.
+// Viajan el progreso de cada libro, los subrayados con sus notas y los propios EPUB (id = huella del archivo).
 
 export type Progreso = { cfi: string; fraccion: number; actualizado: number }
 
@@ -52,5 +52,18 @@ export function limpiarPaquete(x: any): Paquete | null {
   return {
     progresos: x.progresos.map(limpiarProgreso).filter(Boolean),
     subrayados: x.subrayados.map(limpiarSubrayado).filter(Boolean),
+  }
+}
+
+// Qué hacer con los EPUB al sincronizar. `borrados`: id → cuándo se quitó en algún dispositivo.
+// Un libro quitado se quita aquí también, salvo que se haya importado aquí después (entonces se vuelve a subir).
+export function planLibros(locales: { id: string; creado: number }[], enNube: string[], borrados: Record<string, number>) {
+  const nube = new Set(enNube)
+  const aqui = new Set(locales.map(l => l.id))
+  const quitado = (l: { id: string; creado: number }) => (borrados[l.id] ?? -Infinity) > l.creado
+  return {
+    subir: locales.filter(l => !nube.has(l.id) && !quitado(l)).map(l => l.id),
+    bajar: enNube.filter(id => !aqui.has(id)),
+    quitar: locales.filter(quitado).map(l => l.id),
   }
 }
