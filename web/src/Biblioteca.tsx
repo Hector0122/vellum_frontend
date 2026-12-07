@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { mdiBookOpenPageVariantOutline, mdiBookPlusOutline, mdiClose, mdiKeyVariant, mdiSync, mdiWeatherNight, mdiWeatherSunny } from '@mdi/js'
+import { Icon } from './Icon.tsx'
+import { cambiarModo, useModo } from './modo.ts'
 import { listarLibros, type Libro } from './almacen.ts'
 import { paraContinuar } from './metadatos.ts'
 import { ClaveIncorrecta, guardarClave, leerClave, quitarLibro, sincronizar } from './sincronizar.ts'
@@ -19,6 +22,7 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
   aviso?: string
 }) {
   const [libros, setLibros] = useState<Libro[]>()
+  const modo = useModo()
   const cargar = () => listarLibros().then(ls => setLibros(ls.sort((a, b) => (b.abierto ?? b.creado) - (a.abierto ?? a.creado))))
   useEffect(() => { cargar() }, [aviso])
 
@@ -39,8 +43,13 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
       onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); onImportar(Array.from(e.dataTransfer.files)) }}>
       <header>
-        <h1>Vellum</h1>
+        <h1 className="wordmark">Vellum</h1>
+        <button className="icono-btn" onClick={() => cambiarModo(modo === 'dark' ? 'light' : 'dark')}
+          aria-label={modo === 'dark' ? 'Modo claro' : 'Modo oscuro'} title={modo === 'dark' ? 'Modo claro' : 'Modo oscuro'}>
+          <Icon path={modo === 'dark' ? mdiWeatherSunny : mdiWeatherNight} />
+        </button>
         <label className="btn primario">
+          <Icon path={mdiBookPlusOutline} size={18} />
           Importar EPUB
           <input type="file" accept=".epub,application/epub+zip" multiple hidden onChange={elegir} />
         </label>
@@ -62,7 +71,7 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
       )}
 
       {libros?.length === 0 && (
-        <p className="vacio">Tu biblioteca está vacía. Importa un EPUB desde este dispositivo, o compártelo a Vellum desde otra app.</p>
+        <p className="vacio"><Icon path={mdiBookOpenPageVariantOutline} size={48} />Tu biblioteca está vacía. Importa un EPUB desde este dispositivo, o compártelo a Vellum desde otra app.</p>
       )}
 
       <ul className="estante">
@@ -74,7 +83,7 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
               {l.autor && <span className="autor">{l.autor}</span>}
               <span className="barra-progreso"><span style={{ width: `${porcentaje(l)}%` }} /></span>
             </button>
-            <button className="quitar" onClick={() => borrar(l)} aria-label={`Quitar ${l.titulo}`}>✕</button>
+            <button className="quitar" onClick={() => borrar(l)} aria-label={`Quitar ${l.titulo}`}><Icon path={mdiClose} size={18} /></button>
           </li>
         ))}
       </ul>
@@ -117,8 +126,8 @@ function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () =
       {clave ? <>
         <p>{TEXTOS[estado]}</p>
         <div className="acciones-sincro">
-          <button className="btn" onClick={() => ahora(clave)} disabled={estado === 'sincronizando'}>Sincronizar ahora</button>
-          <button className="btn" onClick={() => { guardarClave(null); setClave(null) }}>Cambiar clave</button>
+          <button className="btn" onClick={() => ahora(clave)} disabled={estado === 'sincronizando'}><Icon path={mdiSync} size={18} />Sincronizar ahora</button>
+          <button className="btn" onClick={() => { guardarClave(null); setClave(null) }}><Icon path={mdiKeyVariant} size={18} />Cambiar clave</button>
         </div>
       </> : <>
         <label className="campo">Clave de sincronización
