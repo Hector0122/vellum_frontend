@@ -1,7 +1,7 @@
 # Vellum web (PWA)
 
 Lector de EPUB local, tipo Kindle, para celular y laptop. Usa [foliate-js](https://github.com/johnfactotum/foliate-js) para leer.
-Todo vive en el dispositivo (IndexedDB): libros, progreso, subrayados, notas y tema. No hay cuenta ni servidor.
+Todo vive en el dispositivo (IndexedDB): libros, progreso, subrayados, notas y tema. No hay cuenta; con una clave se sincroniza (abajo).
 
 ```sh
 npm install
@@ -24,10 +24,10 @@ El id de cada libro es la huella SHA-256 del archivo: el mismo EPUB no se duplic
 
 La biblioteca muestra la versión abajo (`VITE_APP_VERSION`; si no llega del entorno, `git describe --tags --always --dirty`).
 
-## Sincronización (Cloudflare Worker + D1)
+## Sincronización (Cloudflare Worker + D1 + R2)
 
-Entre dispositivos viajan solo el progreso, los subrayados y las notas; cada EPUB se queda en su dispositivo
-(el id del libro es la huella del archivo, así que el mismo EPUB se reconoce en todos lados).
+Entre dispositivos viajan el progreso, los subrayados, las notas y los EPUB (en R2, bajo su huella).
+Un libro importado en un dispositivo aparece en los demás al sincronizar; quitarlo lo quita de todos.
 No hay cuentas: una clave personal (`SYNC_TOKEN`) que escribes una vez en cada dispositivo, como en viñeta.
 El mismo Worker sirve la PWA (`worker/index.ts`, `wrangler.jsonc`, `migraciones/`).
 
@@ -45,6 +45,7 @@ Desplegar (una sola vez lo primero, luego solo `npm run deploy`):
 npx wrangler login
 npx wrangler d1 create vellum                    # copia el database_id a wrangler.jsonc
 npx wrangler d1 migrations apply vellum --remote
+npx wrangler r2 bucket create vellum-libros
 npx wrangler secret put SYNC_TOKEN               # tu clave; la misma que escribirás en cada dispositivo
 npm run deploy
 ```
