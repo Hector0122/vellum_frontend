@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-// Iconos Material Design (los mismos MaterialCommunityIcons de la app nativa),
+// Iconos Material Design (@mdi/js),
 // como SVG en línea: heredan el color del texto.
 export function Icon({ path, size = 22, className, style }: { path: string; size?: number; className?: string; style?: CSSProperties }) {
   return (
