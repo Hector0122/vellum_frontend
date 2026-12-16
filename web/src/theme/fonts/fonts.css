@@ -1,5 +1,4 @@
-/* Fuentes de marca para web. Copia fonts/ completa (los .woff2 junto a este archivo).
-   Los .ttf se quedan solo para React Native. */
+/* Fuentes de marca para web. Copia fonts/ completa (los .woff2 junto a este archivo). */
 @font-face {
   font-family: 'Archivo Black';
   src: url('./ArchivoBlack-Regular.woff2') format('woff2');
