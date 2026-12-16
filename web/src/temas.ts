@@ -6,7 +6,7 @@ export const TEMAS: Record<Tema, { nombre: string; fondo: string; texto: string;
   oscuro: { nombre: 'Oscuro', fondo: '#121212', texto: '#e4e0d8', enlace: '#9cc3ff' },
 }
 
-// Los mismos colores de subrayado que la app nativa (src/shared/theme/colors.ts)
+// Colores de subrayado (marcadores)
 export const COLORES = [
   { nombre: 'Amarillo', valor: '#F6D365' },
   { nombre: 'Verde', valor: '#8FD19E' },
