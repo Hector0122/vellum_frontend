@@ -93,6 +93,8 @@ export function Biblioteca({ onAbrir, onImportar, aviso }: {
   )
 }
 
+const VEYA = 'https://veya.hectorparamo.workers.dev'
+
 type Estado = 'sincronizando' | 'al-dia' | 'sin-internet' | 'clave-incorrecta'
 const TEXTOS: Record<Estado, string> = {
   sincronizando: 'Sincronizando…',
@@ -106,12 +108,14 @@ function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () =
   const [clave, setClave] = useState(leerClave)
   const [escrita, setEscrita] = useState('')
   const [estado, setEstado] = useState<Estado>('sincronizando')
+  const [porElegir, setPorElegir] = useState<string[]>([])
 
   const ahora = async (c: string) => {
     setEstado('sincronizando')
     try {
-      const { subrayados, progresos, libros } = await sincronizar(c)
+      const { subrayados, progresos, libros, porElegir } = await sincronizar(c)
       setEstado('al-dia')
+      setPorElegir(porElegir)
       if (subrayados.length || progresos.length || libros) onCambio()
     } catch (e) {
       setEstado(e instanceof ClaveIncorrecta ? 'clave-incorrecta' : 'sin-internet')
@@ -125,6 +129,9 @@ function Sincronizacion({ cuantos, onCambio }: { cuantos: number; onCambio: () =
     <section className="sincro" aria-live="polite">
       {clave ? <>
         <p>{TEXTOS[estado]}</p>
+        {porElegir.length > 0 && (
+          <p>Veya no sabe cuál es {porElegir.map(t => `«${t}»`).join(', ')}. <a href={VEYA} target="_blank" rel="noreferrer">Elígelo en Veya</a> y tu lectura pasa sola.</p>
+        )}
         <div className="acciones-sincro">
           <button className="btn" onClick={() => ahora(clave)} disabled={estado === 'sincronizando'}><Icon path={mdiSync} size={18} />Sincronizar ahora</button>
           <button className="btn" onClick={() => { guardarClave(null); setClave(null) }}><Icon path={mdiKeyVariant} size={18} />Cambiar clave</button>

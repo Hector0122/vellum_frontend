@@ -11,5 +11,6 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": [".", "../src/sincro.ts"]
+  "include": [".", "../src/sincro.ts", "../src/lectura.ts"],
+  "exclude": ["*.test.ts"]
 }

@@ -31,6 +31,13 @@ Un libro importado en un dispositivo aparece en los demás al sincronizar; quita
 No hay cuentas: una clave personal (`SYNC_TOKEN`) que escribes una vez en cada dispositivo, como en viñeta.
 El mismo Worker sirve la PWA (`worker/index.ts`, `wrangler.jsonc`, `migraciones/`).
 
+## Lo que lees llega a Veya y a Vital
+
+Con el libro a la vista, la app cuenta el tiempo entre una página y la siguiente (hasta 5 minutos por página)
+y guarda el total por libro y día (`src/lectura.ts`). Viaja con la sincronización, y el Worker se lo pasa a Veya por
+service binding (`worker/veya.ts`), que avanza el libro y lo anota en Vital. Sin internet se guarda y sale después.
+Hace falta la clave de sincronización.
+
 Probar en local (D1 local, nada se sube):
 
 ```sh
