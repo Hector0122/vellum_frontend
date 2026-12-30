@@ -1,8 +1,11 @@
 // Sirve la PWA (assets estáticos) y sincroniza progreso, subrayados y notas en D1, y los EPUB en R2 (/api/libros).
 // Sin cuentas: /api/* exige la clave de sincronización (secreto SYNC_TOKEN), como en viñeta.
+import { limpiarLecturas, type Lectura } from '../src/lectura.ts'
 import { limpiarPaquete, type Paquete } from '../src/sincro.ts'
+import { avisarVeya, guardarLecturas, type Veya } from './veya.ts'
 
-interface Env { ASSETS: Fetcher; DB: D1Database; LIBROS: R2Bucket; SYNC_TOKEN: string }
+// VEYA: service binding al Worker de Veya; sin él, lo leído espera en D1
+export interface Env { ASSETS: Fetcher; DB: D1Database; LIBROS: R2Bucket; SYNC_TOKEN: string; VEYA?: Veya }
 
 const MAX_CUERPO = 10_000_000
 const MAX_LIBRO = 100_000_000 // el límite de cuerpo de Cloudflare en el plan gratis
@@ -35,7 +38,8 @@ export default {
     const cuerpo = await req.text()
     if (cuerpo.length > MAX_CUERPO) return json({ error: 'datos muy grandes' }, 413)
     let p: Paquete | null = null
-    try { p = limpiarPaquete(JSON.parse(cuerpo)) } catch { /* JSON roto */ }
+    let lecturas: Lectura[] = []
+    try { const x = JSON.parse(cuerpo); p = limpiarPaquete(x); lecturas = limpiarLecturas(x?.lecturas) } catch { /* JSON roto */ }
     if (!p) return json({ error: 'datos inválidos' }, 422)
 
     // gana el más reciente: lo que llega solo reemplaza a lo guardado si es más nuevo (misma regla que masNuevos)
@@ -46,13 +50,15 @@ export default {
     const sentencias = [
       ...p.progresos.map(x => guardar.bind('progreso', x.libroId, x.actualizado, JSON.stringify(x))),
       ...p.subrayados.map(x => guardar.bind('subrayado', x.id, x.actualizado, JSON.stringify(x))),
+      ...guardarLecturas(env.DB, lecturas),
     ]
     if (sentencias.length) await env.DB.batch(sentencias)
 
     const { results } = await env.DB.prepare('SELECT tipo, datos FROM registros').all<{ tipo: string; datos: string }>()
     const todo: Paquete = { progresos: [], subrayados: [] }
     for (const r of results) (r.tipo === 'progreso' ? todo.progresos : todo.subrayados).push(JSON.parse(r.datos))
-    return json(todo)
+    const porElegir = await avisarVeya(env.DB, env.VEYA)
+    return json(porElegir ? { ...todo, porElegir } : todo)
   },
 }
 

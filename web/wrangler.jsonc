@@ -19,5 +19,7 @@
   ],
   "r2_buckets": [
     { "binding": "LIBROS", "bucket_name": "vellum-libros" }
-  ]
+  ],
+  // Lo que lees avanza el libro en Veya (que tiene que estar desplegada con su clase `Avances`).
+  "services": [{ "binding": "VEYA", "service": "veya", "entrypoint": "Avances" }]
 }

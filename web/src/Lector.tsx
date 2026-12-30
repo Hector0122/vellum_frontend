@@ -6,6 +6,8 @@ import { Overlayer } from 'foliate-js/overlayer.js'
 import { compare } from 'foliate-js/epubcfi.js'
 import { actualizarLibro, guardarSubrayado, leerLibro, listarSubrayados, type Subrayado } from './almacen.ts'
 import { Icon } from './Icon.tsx'
+import { cronometro, llegoAlFinal } from './lectura.ts'
+import { anotarLectura } from './lecturas.ts'
 import { sincronizarEnSegundoPlano } from './sincronizar.ts'
 import { COLORES, TEMAS, cssDelLibro, guardarTema, temaGuardado, type Tema } from './temas.ts'
 
@@ -38,6 +40,12 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
     let cerrado = false
     let pendiente: { cfi: string; fraccion: number } | null = null
     let temporizador: ReturnType<typeof setTimeout> | undefined
+    // tiempo de lectura (para Veya y Vital): corre con el libro a la vista y se anota en cada cambio de página
+    const reloj = cronometro()
+    let leyendo: { id: string; titulo: string; autor: string } | undefined
+    let donde: { fraccion: number; capitulo: string } | undefined
+    const anotar = (ms: number, termino = false) => { if (leyendo && donde) anotarLectura(leyendo, ms, donde, termino) }
+
     const guardarProgreso = async () => {
       clearTimeout(temporizador)
       if (!pendiente) return
@@ -47,7 +55,11 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
     }
     // al irse (bloquear el celular, cambiar de app) se sube lo leído; al volver se baja lo leído en otro dispositivo
     const alCambiarVisibilidad = async () => {
-      if (document.visibilityState === 'hidden') return guardarProgreso().then(sincronizarEnSegundoPlano)
+      if (document.visibilityState === 'hidden') {
+        anotar(reloj.pausar(Date.now()))
+        return guardarProgreso().then(sincronizarEnSegundoPlano)
+      }
+      if (donde) reloj.mover(Date.now())
       const cambios = await sincronizarEnSegundoPlano()
       if (!cambios || cerrado) return
       for (const s of cambios.subrayados.filter(s => s.libroId === id)) {
@@ -69,6 +81,7 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
       if (!libro) throw new Error('Este libro ya no está en el dispositivo')
       if (cerrado) return
       setTitulo(libro.titulo)
+      leyendo = { id, titulo: libro.titulo, autor: libro.autor }
       actualizarLibro(id, { abierto: Date.now() })
       caja.current!.append(view)
       // foliate-js detecta el formato por el nombre del archivo; el Blob guardado no lo tiene
@@ -81,6 +94,10 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
         const u = (e as CustomEvent<Ubicacion>).detail
         setUbicacion(u)
         pendiente = { cfi: u.cfi, fraccion: u.fraction }
+        const antes = donde?.fraccion
+        donde = { fraccion: Math.min(1, Math.max(0, u.fraction || 0)), capitulo: u.tocItem?.label?.trim() ?? '' }
+        // con la app en el fondo no corre: solo se acomodó la página
+        if (document.visibilityState === 'visible') anotar(reloj.mover(Date.now()), llegoAlFinal(antes, donde.fraccion))
         clearTimeout(temporizador)
         temporizador = setTimeout(guardarProgreso, 600)
       })
@@ -138,6 +155,7 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
 
     return () => {
       cerrado = true
+      anotar(reloj.pausar(Date.now()))
       guardarProgreso().then(sincronizarEnSegundoPlano)
       document.removeEventListener('visibilitychange', alCambiarVisibilidad)
       removeEventListener('keydown', teclas)
