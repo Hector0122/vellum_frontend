@@ -1,5 +1,6 @@
 import { actualizarLibro, borrarLibro, guardarSubrayado, listarLibros, todosLosSubrayados } from './almacen.ts'
 import { importarArchivo } from './importar.ts'
+import { lecturasPorMandar, marcarMandadas } from './lecturas.ts'
 import { masNuevos, planLibros, type Paquete } from './sincro.ts'
 
 const LLAVE = 'vellum.clave'
@@ -62,8 +63,10 @@ export async function sincronizar(clave: string) {
     progresos: libros.flatMap(l => (l.progreso ? [{ libroId: l.id, ...l.progreso }] : [])),
     subrayados: await todosLosSubrayados(),
   }
-  const r = await api('/api/sincro', clave, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(aqui) })
-  const alla: Paquete = await r.json()
+  const lecturas = lecturasPorMandar()
+  const r = await api('/api/sincro', clave, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...aqui, lecturas }) })
+  const alla: Paquete & { porElegir?: string[] } = await r.json()
+  marcarMandadas(lecturas)
 
   const subrayados = masNuevos(aqui.subrayados, alla.subrayados, s => s.id)
   for (const s of subrayados) await guardarSubrayado(s)
@@ -73,7 +76,8 @@ export async function sincronizar(clave: string) {
     const abierto = Math.max(libros.find(l => l.id === libroId)?.abierto ?? 0, progreso.actualizado) // lo leído en otro lado sube a "Continuar leyendo"
     await actualizarLibro(libroId, { progreso, abierto })
   }
-  return { subrayados, progresos, libros: cambiaronLibros }
+  // porElegir: libros que Veya no supo cuáles son
+  return { subrayados, progresos, libros: cambiaronLibros, porElegir: alla.porElegir ?? [] }
 }
 
 // Si hay clave, sincroniza sin bloquear; sin internet no pasa nada y se reintenta la próxima vez.
