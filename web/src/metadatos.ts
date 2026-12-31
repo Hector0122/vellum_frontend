@@ -24,3 +24,11 @@ export async function huella(datos: ArrayBuffer) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', datos))
   return Array.from(h.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('')
 }
+
+// La de un manga: huella de las huellas de cada pedazo, para no meter cientos de MB en la memoria de la tablet.
+export async function huellaPorPartes(archivo: Blob, parte = 8 * 1024 * 1024) {
+  const partes: Uint8Array<ArrayBuffer>[] = []
+  for (let i = 0; i < archivo.size; i += parte)
+    partes.push(new Uint8Array(await crypto.subtle.digest('SHA-256', await archivo.slice(i, i + parte).arrayBuffer())))
+  return huella(await new Blob(partes).arrayBuffer())
+}

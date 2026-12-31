@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { autoresDe, huella, paraContinuar, textoDe } from './metadatos.ts'
+import { autoresDe, huella, huellaPorPartes, paraContinuar, textoDe } from './metadatos.ts'
 
 test('textoDe acepta cadena, mapa por idioma o nada', () => {
   assert.equal(textoDe(' Pride and Prejudice '), 'Pride and Prejudice')
@@ -30,4 +30,11 @@ test('huella es estable y distingue archivos', async () => {
   assert.equal(a, await huella(new TextEncoder().encode('libro a').buffer))
   assert.notEqual(a, await huella(new TextEncoder().encode('libro b').buffer))
   assert.match(a, /^[0-9a-f]{32}$/)
+})
+
+test('huellaPorPartes es estable y cambia con cualquier pedazo', async () => {
+  const h = await huellaPorPartes(new Blob(['abcdefgh']), 3)
+  assert.match(h, /^[0-9a-f]{32}$/)
+  assert.equal(await huellaPorPartes(new File(['abc', 'defgh'], 'otro.cbz'), 3), h)
+  assert.notEqual(await huellaPorPartes(new Blob(['abcdefgx']), 3), h)
 })

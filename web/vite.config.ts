@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -11,6 +12,15 @@ process.env.VITE_APP_VERSION ??= (() => {
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // pdf.js pide por su nombre lo que decodifica JPEG 2000 y JBIG2, comunes en mangas escaneados (src/pdf.ts)
+      name: 'pdfjs-wasm',
+      apply: 'build',
+      generateBundle() {
+        for (const f of ['openjpeg.wasm', 'jbig2.wasm', 'qcms_bg.wasm'])
+          this.emitFile({ type: 'asset', fileName: `pdfjs/${f}`, source: readFileSync(new URL(`node_modules/pdfjs-dist/wasm/${f}`, import.meta.url)) })
+      },
+    },
     VitePWA({
       strategies: 'injectManifest', // service worker propio (src/sw.ts) para recibir libros compartidos
       srcDir: 'src',
@@ -20,7 +30,7 @@ export default defineConfig({
       manifest: {
         name: 'Vellum',
         short_name: 'Vellum',
-        description: 'Tus libros EPUB, en el celular y en la laptop',
+        description: 'Tus libros y mangas, en la tablet, el celular y la laptop',
         lang: 'es',
         start_url: '/',
         display: 'standalone',
@@ -36,14 +46,15 @@ export default defineConfig({
           action: '/compartir',
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'libro', accept: ['application/epub+zip', '.epub'] }] },
+          params: { files: [{ name: 'libro', accept: ['application/epub+zip', '.epub', 'application/vnd.comicbook+zip', 'application/x-cbz', '.cbz', 'application/pdf', '.pdf'] }] },
         },
-        // escritorio (Chrome/Edge): "Abrir con Vellum" para archivos .epub
-        file_handlers: [{ action: '/', accept: { 'application/epub+zip': ['.epub'] } }],
+        // escritorio (Chrome/Edge): "Abrir con Vellum" para archivos .epub, .cbz y .pdf
+        file_handlers: [{ action: '/', accept: { 'application/epub+zip': ['.epub'], 'application/vnd.comicbook+zip': ['.cbz'], 'application/pdf': ['.pdf'] } }],
         launch_handler: { client_mode: 'focus-existing' },
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globIgnores: ['assets/pdf*'], // pdf.js se guarda al abrir el primer PDF (src/sw.ts)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       devOptions: { enabled: false },

@@ -85,7 +85,7 @@ export function Lector({ id, onSalir }: { id: string; onSalir: () => void }) {
       actualizarLibro(id, { abierto: Date.now() })
       caja.current!.append(view)
       // foliate-js detecta el formato por el nombre del archivo; el Blob guardado no lo tiene
-      await view.open(new File([libro.archivo], 'libro.epub', { type: 'application/epub+zip' }))
+      await view.open(new File([libro.archivo!], 'libro.epub', { type: 'application/epub+zip' }))
       if (cerrado) return
       setIndice(aplanar(view.book.toc as Toc[]))
       view.renderer.setStyles?.(cssDelLibro(temaGuardado()))

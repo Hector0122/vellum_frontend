@@ -28,3 +28,13 @@ declare module 'foliate-js/overlayer.js' {
 declare module 'foliate-js/epubcfi.js' {
   export function compare(a: string, b: string): number
 }
+// zip.js viene dentro de foliate-js: lee una página sin descomprimir todo el tomo
+declare module 'foliate-js/vendor/zip.js' {
+  export type Entrada = { filename: string; directory: boolean; getData<T>(escribir: Escritor<T>): Promise<T> }
+  export interface Escritor<T> { readonly _: T }
+  export const BlobWriter: new (tipo?: string) => Escritor<Blob>
+  export const TextWriter: new () => Escritor<string>
+  export const BlobReader: new (b: Blob) => object
+  export const ZipReader: new (lector: object) => { getEntries(): Promise<Entrada[]> }
+  export function configure(o: { useWebWorkers?: boolean }): void
+}
