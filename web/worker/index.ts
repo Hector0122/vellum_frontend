@@ -1,6 +1,8 @@
-// Sirve la PWA (assets estáticos) y sincroniza progreso, subrayados y notas en D1, y los EPUB en R2 (/api/libros).
+// Sirve la PWA (assets estáticos) y sincroniza progreso, subrayados y notas en D1, y los EPUB (/api/libros)
+// y mangas (/api/mangas) en R2.
 // Sin cuentas: /api/* exige la clave de sincronización (secreto SYNC_TOKEN), como en viñeta.
 import { limpiarLecturas, type Lectura } from '../src/lectura.ts'
+import { limpiarManga } from '../src/manga.ts'
 import { limpiarPaquete, type Paquete } from '../src/sincro.ts'
 import { avisarVeya, guardarLecturas, type Veya } from './veya.ts'
 
@@ -9,6 +11,8 @@ export interface Env { ASSETS: Fetcher; DB: D1Database; LIBROS: R2Bucket; SYNC_T
 
 const MAX_CUERPO = 10_000_000
 const MAX_LIBRO = 100_000_000 // el límite de cuerpo de Cloudflare en el plan gratis
+
+const MAX_PORTADA = 1_000_000
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
@@ -32,6 +36,10 @@ export default {
     if (url.pathname === '/api/libros' && req.method === 'GET') return listarLibros(env)
     const libro = url.pathname.match(/^\/api\/libros\/([0-9a-f]{32})$/)?.[1] // la huella del EPUB
     if (libro) return atenderLibro(req, env, libro)
+    const manga = url.pathname.match(/^\/api\/mangas\/([0-9a-f]{32})(\/portada)?$/)
+    if (manga) return atenderManga(req, env, manga[1], !!manga[2])
+    const partes = url.pathname.match(/^\/api\/(libros|mangas)\/([0-9a-f]{32})\/partes(?:\/(\d{1,5}|fin))?$/)
+    if (partes) return atenderPartes(req, env, partes[1], partes[2], partes[3], url.searchParams.get('subida') ?? '')
     if (url.pathname !== '/api/sincro') return json({ error: 'ruta no encontrada' }, 404)
     if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405)
 
@@ -67,12 +75,13 @@ async function listarLibros(env: Env) {
   const libros: string[] = []
   let cursor: string | undefined
   do {
-    const r = await env.LIBROS.list({ cursor })
+    const r = await env.LIBROS.list({ cursor, delimiter: '/' }) // sin `mangas/` ni `portadas/`
     libros.push(...r.objects.map(o => o.key))
     cursor = r.truncated ? r.cursor : undefined
   } while (cursor)
   const { results } = await env.DB.prepare('SELECT id, borrado FROM libros_borrados').all<{ id: string; borrado: number }>()
-  return json({ libros, borrados: Object.fromEntries(results.map(r => [r.id, r.borrado])) })
+  const { results: mangas } = await env.DB.prepare('SELECT datos FROM mangas').all<{ datos: string }>()
+  return json({ libros, mangas: mangas.map(m => JSON.parse(m.datos)), borrados: Object.fromEntries(results.map(r => [r.id, r.borrado])) })
 }
 
 async function atenderLibro(req: Request, env: Env, id: string) {
@@ -96,11 +105,60 @@ async function atenderLibro(req: Request, env: Env, id: string) {
     return json({ ok: true })
   }
   if (req.method === 'DELETE') {
-    await env.LIBROS.delete(id)
+    await env.LIBROS.delete([id, `mangas/${id}`, `portadas/${id}`])
+    await env.DB.prepare('DELETE FROM mangas WHERE id = ?1').bind(id).run()
     // shortcut: la marca usa el reloj del servidor y se compara con el `creado` de cada dispositivo; si un reloj anda muy desfasado, un libro podría volver o quitarse de más.
     await env.DB.prepare('INSERT INTO libros_borrados (id, borrado) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET borrado = excluded.borrado')
       .bind(id, Date.now()).run()
     return json({ ok: true })
   }
   return json({ error: 'método no permitido' }, 405)
+}
+
+// La ficha, la portada y la descarga de un tomo. Quitarlo es DELETE /api/libros/:id, como cualquier libro.
+async function atenderManga(req: Request, env: Env, id: string, portada: boolean) {
+  const llave = portada ? `portadas/${id}` : `mangas/${id}`
+  if (req.method === 'GET') {
+    const o = await env.LIBROS.get(llave)
+    return o ? new Response(o.body, { headers: { 'content-type': portada ? 'image/jpeg' : 'application/octet-stream', 'content-length': String(o.size), 'cache-control': 'no-store' } }) : json({ error: 'no está' }, 404)
+  }
+  if (req.method !== 'PUT') return json({ error: 'método no permitido' }, 405)
+  if (portada) {
+    const largo = Number(req.headers.get('content-length'))
+    if (!(largo > 0) || largo > MAX_PORTADA) return json({ error: 'portada inválida' }, 422)
+    await env.LIBROS.put(llave, req.body)
+    return json({ ok: true })
+  }
+  const m = limpiarManga(await req.json().catch(() => null))
+  if (!m || m.id !== id) return json({ error: 'ficha inválida' }, 422)
+  if ((await env.LIBROS.head(llave))?.size !== m.tamano) return json({ error: 'falta el archivo' }, 409)
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO mangas (id, actualizado, datos) VALUES (?1, ?2, ?3)
+      ON CONFLICT (id) DO UPDATE SET actualizado = excluded.actualizado, datos = excluded.datos WHERE excluded.actualizado > mangas.actualizado`)
+      .bind(id, m.actualizado, JSON.stringify(m)),
+    env.DB.prepare('DELETE FROM libros_borrados WHERE id = ?1').bind(id),
+  ])
+  return json({ ok: true })
+}
+
+// Archivos de más de 100 MB, por partes (src/subir.ts): POST empieza, PUT /1, /2… y POST /fin las junta.
+// El celular o la tablet comprueban la huella al bajarlo.
+async function atenderPartes(req: Request, env: Env, clase: string, id: string, paso: string | undefined, subida: string) {
+  const llave = clase === 'mangas' ? `mangas/${id}` : id
+  if (!paso) {
+    if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405)
+    const { uploadId } = await env.LIBROS.createMultipartUpload(llave, { httpMetadata: { contentType: clase === 'mangas' ? 'application/octet-stream' : 'application/epub+zip' } })
+    return json({ uploadId })
+  }
+  if (!subida || req.method !== (paso === 'fin' ? 'POST' : 'PUT')) return json({ error: 'petición inválida' }, 400)
+  const u = env.LIBROS.resumeMultipartUpload(llave, subida)
+  try {
+    if (paso !== 'fin') return json({ etag: (await u.uploadPart(Number(paso), req.body!)).etag })
+    await u.complete(await req.json())
+    if (clase === 'libros') await env.DB.prepare('DELETE FROM libros_borrados WHERE id = ?1').bind(id).run()
+    return json({ ok: true })
+  } catch (e) {
+    console.error('partes:', String(e).slice(0, 100))
+    return json({ error: 'la subida ya no existe o llegó mal' }, 409)
+  }
 }

@@ -11,7 +11,17 @@ precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }))
 
-// "Compartir a Vellum" (Web Share Target): Android manda el EPUB en un POST; se guarda en IndexedDB
+// pdf.js pesa 2 MB: se baja con el primer PDF y desde ahí también funciona sin internet. Sus nombres llevan huella.
+registerRoute(({ url }) => /^\/(assets\/pdf|pdfjs\/)/.test(url.pathname), async ({ request }) => {
+  const guardado = await caches.open('vellum-pdf')
+  const ya = await guardado.match(request)
+  if (ya) return ya
+  const r = await fetch(request)
+  if (r.ok) await guardado.put(request, r.clone())
+  return r
+})
+
+// "Compartir a Vellum" (Web Share Target): Android manda el archivo en un POST; se guarda en IndexedDB
 // y la app lo importa al abrir.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)

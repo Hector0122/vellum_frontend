@@ -1,12 +1,12 @@
 # Vellum
 
-PWA para leer EPUB, tipo Kindle, en el celular y la laptop: biblioteca, progreso, subrayados y notas, con sincronización entre dispositivos.
+PWA para leer libros (EPUB) y manga (CBZ y PDF) en la tablet, el celular y la laptop: biblioteca, progreso, subrayados y notas, con sincronización entre dispositivos.
 
 **https://vellum.hectorparamo.workers.dev** — ábrela en el celular y "Agregar a pantalla de inicio" para instalarla. Para sincronizar pide una clave personal (`SYNC_TOKEN` del Worker).
 
 ## Cómo está hecho
 
-Todo vive en [`web/`](web/README.md): React DOM + Vite + [foliate-js](https://github.com/johnfactotum/foliate-js) para leer, `vite-plugin-pwa` para que funcione sin internet. Los libros y el progreso viven en el dispositivo (IndexedDB); un Cloudflare Worker (`web/worker/`) sirve la PWA y sincroniza con D1 (progreso, subrayados, notas) y R2 (los EPUB).
+Todo vive en [`web/`](web/README.md): React DOM + Vite + [foliate-js](https://github.com/johnfactotum/foliate-js) para los EPUB, [pdf.js](https://github.com/mozilla/pdf.js) para los PDF, `vite-plugin-pwa` para que funcione sin internet. Los libros y el progreso viven en el dispositivo (IndexedDB); un Cloudflare Worker (`web/worker/`) sirve la PWA y sincroniza con D1 (progreso, subrayados, notas) y R2 (los archivos).
 
 ## En local
 
